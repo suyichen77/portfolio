@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>总工作台平台</title>
+<link rel="stylesheet" href="style.css?v=20261028-10">
+</head>
+<body>
+<div id="layout">
+  <aside id="sidebar">
+    <div class="brand">
+      <h1>总工作台</h1>
+      <p>设备数据 → 知识 · 全链路后台</p>
+    </div>
+    <nav id="nav">
+      <a data-view="overview" class="active">总览</a>
+      <a data-view="workflow">工作流监控</a>
+      <a data-view="data">数据管理</a>
+      <a data-view="tasks">任务管理</a>
+      <a data-view="users">用户管理</a>
+      <a data-view="settings">系统配置</a>
+      <a data-view="dev">开发者后台</a>
+    </nav>
+    <div class="foot">数据快照：2026-10-26 07:45<br>（底稿实查，外部节点未接入）</div>
+  </aside>
+
+  <main id="content">
+    <!-- 总览 · 实时统计总台 -->
+    <section class="view active" id="view-overview">
+      <h2>实时统计总台</h2>
+      <p class="sub">报警统计由聚合接口从逐条数据现算 · 每 60 秒自动刷新（切到后台标签时暂停）</p>
+
+      <!-- 筛选条 -->
+      <div class="panel filterbar">
+        <div class="fb-group">
+          <label>时间范围</label>
+          <select id="f-days">
+            <option value="7">近 7 天</option>
+            <option value="30" selected>近 30 天</option>
+            <option value="0">全部</option>
+          </select>
+        </div>
+        <div class="fb-group">
+          <label>设备</label>
+          <select id="f-device"><option value="">全部设备</option></select>
+        </div>
+        <div class="fb-group">
+          <label>班次</label>
+          <select id="f-shift">
+            <option value="">全部班次</option>
+            <option value="夜班">夜班</option>
+            <option value="白班">白班</option>
+          </select>
+        </div>
+        <div class="fb-right">
+          <span id="stats-updated" class="upd">尚未加载</span>
+          <button id="stats-refresh" class="ghost" type="button">立即刷新</button>
+        </div>
+      </div>
+
+      <!-- KPI 卡带 -->
+      <div class="cards" id="kpi-cards"></div>
+
+      <!-- 看板快照（与逐条统计分开呈现，不混算） -->
+      <div class="panel snap" id="snap-panel"></div>
+
+      <!-- 趋势 + 结构 -->
+      <div class="grid2">
+        <div class="panel">
+          <h3>每日报警趋势（按设备堆叠）</h3>
+          <div id="trend-chart"></div>
+        </div>
+        <div class="panel">
+          <h3>设备排行</h3>
+          <div id="device-rank"></div>
+          <h3 style="margin-top:18px">班次分布</h3>
+          <div id="shift-dist"></div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="panel">
+          <h3>每日时间段分布 <span class="h3note">单日 · 柱状 · 0–23 时 · 逐条明细口径</span></h3>
+          <div class="form-row" style="margin-bottom:8px"><label>日期 <select id="hourly-date"></select></label><span class="empty" id="event-days-note"></span></div>
+          <div id="hourly-chart"></div>
+        </div>
+        <div class="panel">
+          <h3>各区域报警占比 <span class="h3note">圆图 · 按设备类别 · 全部设备</span></h3>
+          <div id="area-pie"></div>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="panel">
+          <h3>设备报警构成 <span class="h3note">单日 · 圆图 · 按报警代码</span></h3>
+          <div class="form-row" style="margin-bottom:8px"><label>设备 <select id="pie-device"></select></label><label>日期 <select id="pie-date"></select></label></div>
+          <div id="device-pie"></div>
+        </div>
+        <div class="panel">
+          <h3>导出与外链</h3>
+          <p class="sub">把当前筛选（时间范围/设备/班次）的统计结果带走，或去知识库看归档。</p>
+          <p><a class="ghost" id="export-xlsx" href="/api/export/alarms.xlsx?days=30" style="text-decoration:none">导出 Excel（多表：每日汇总/时间段/区域/代码/明细）</a></p>
+          <p><a class="ghost" href="https://www.notion.so/3fe7d354e74d81c795ecdf19ef2caad7" target="_blank" rel="noopener" style="text-decoration:none">Notion · 工厂数字化项目档案 ↗</a></p>
+          <p class="empty" id="notion-status">Notion 同步状态：读取中…</p>
+          <p class="empty">每日报警 Excel 原表在「数据管理」页可按日下载。知识库链路：飞书档案 → Notion（Jarves 同步）→ Obsidian（TRAE 在电脑上接续）。</p>
+        </div>
+      </div>
+
+      <div class="grid2">
+        <div class="panel">
+          <h3>日 × 设备矩阵</h3>
+          <div id="matrix-wrap"></div>
+        </div>
+        <div class="panel">
+          <h3>高频报警代码 Top 10</h3>
+          <table><thead><tr><th>代码</th><th>含义</th><th>总次数</th><th>整形601</th><th>整形605</th></tr></thead>
+          <tbody id="codes-tbody"></tbody></table>
+        </div>
+      </div>
+
+      <!-- 待跟进清单（复用任务/待办数据） -->
+      <div class="panel">
+        <h3>待跟进清单</h3>
+        <table><thead><tr><th>任务</th><th>周期</th><th>状态</th><th>最近运行</th></tr></thead>
+        <tbody id="home-tasks"></tbody></table>
+        <h3 style="margin-top:16px">待拍板事项</h3>
+        <ul class="pending" id="home-pending"></ul>
+      </div>
+
+      <!-- 今日明细 -->
+      <div class="panel">
+        <h3>今日报警明细 <span class="h3note" id="today-date"></span></h3>
+        <table><thead><tr><th>设备</th><th>代码</th><th>次数</th><th>说明</th><th>班次</th></tr></thead>
+        <tbody id="today-tbody"></tbody></table>
+      </div>
+
+      <!-- 管道与配置状态 -->
+      <div class="panel">
+        <h3>管道与配置状态</h3>
+        <table><thead><tr><th>节点</th><th>状态</th><th>最近活动</th></tr></thead>
+        <tbody id="pipe-tbody"></tbody></table>
+        <div id="home-latest" style="margin-top:12px"></div>
+      </div>
+
+      <p class="footnote">数据来源与口径：逐条统计来自服务器本地每日报警 Excel（2026-10-05 起，平台同机直读入库）与 2026-10-25 群内统计（补发逐项）。
+        看板快照指标（截至 10-24）与逐条统计分开呈现、不混算。
+        口径：[3]「系统出现报警，禁止切换自动模式」为系统连锁反应，不计入报警总数；601/605 按日志来源归属。
+        「今日」指逐条数据中的最新数据日（批次数据按批到达）。标注「待接入」的项为暂无数据源，不凑数。
+        时间段分布与区域占比来自逐条明细（含报警时间与设备类别），种子日（2026-10-25）无逐条明细、不计入这两项；导出 Excel 同口径。</p>
+    </section>
+
+    <!-- 工作流监控 -->
+    <section class="view" id="view-workflow">
+      <h2>工作流监控</h2>
+      <p class="sub">六层链路节点：<span class="badge badge-live">运行中 · 可直查</span>
+        <span class="badge badge-snapshot">已知快照</span>
+        <span class="badge badge-external">外部 · 未接入监控</span></p>
+      <div class="panel">
+        <h3>链路画布 <span class="h3note">六层节点连线 · 线的动静与节点高亮由各节点「最近活动」时间自动判定，规则见图下图例</span></h3>
+        <div class="wf-scroll" id="wf-main-wrap"><div id="wf-canvas"></div></div>
+        <div id="wf-drill" style="display:none"></div>
+        <div class="wf-legend" id="wf-legend">
+          <span><i class="wf-lg-line flow"></i>流动的线：下游节点近 24 小时内有活动 —— 数据近期沿此线传递过</span>
+          <span><i class="wf-lg-node"></i>高亮节点：近 2 小时内有活动 —— 数据刚到达</span>
+          <span><i class="wf-lg-line"></i>静止灰线：下游节点超 24 小时无活动、上报掉线或未接入监控 —— 近期无传递</span>
+        </div>
+        <div style="margin-top:12px">
+          <button class="ghost" id="cn-toggle">＋ 添加节点</button>
+          <span class="h3note">手动添加的节点即时出现在画布与下方分层卡片中，可再编辑 / 删除；系统上报节点不可改。</span>
+        </div>
+        <div id="cn-form" style="display:none;margin-top:12px">
+          <h4 id="cn-form-title" style="margin-bottom:8px;color:#14335f">添加节点</h4>
+          <div class="form-row" style="grid-template-columns:1.2fr .7fr 1.2fr 1.5fr auto">
+            <div><label class="flabel">名称</label><input id="cn-name" placeholder="如：临时巡检点"></div>
+            <div><label class="flabel">层</label><select id="cn-layer"></select></div>
+            <div><label class="flabel">上游节点</label><select id="cn-upstream"></select></div>
+            <div><label class="flabel">说明</label><input id="cn-detail" placeholder="这个节点是干什么的"></div>
+            <div>
+              <button id="cn-submit">添加</button>
+              <button class="ghost" id="cn-cancel">取消</button>
+            </div>
+          </div>
+          <p class="footnote" style="margin-top:8px">连线从所选上游节点指向新节点；手动节点的「最近活动」＝最近编辑时间，画布的高亮 / 流动按此判定。</p>
+          <div class="msg" id="cn-msg"></div>
+        </div>
+      </div>
+      <div class="panel" style="display:flex;align-items:center;gap:14px;flex-wrap:wrap">
+        <div><h3 style="margin:0 0 4px">可视化工作流编辑器（n8n）</h3>
+        <p class="sub" style="margin:0">拖拽节点编排任务流：巡检提醒、每日摘要等模板已备好，进去导入即可改。</p></div>
+        <a class="ghost" href="https://flow.yichen-mark85.xyz/" target="_blank" rel="noopener" style="margin-left:auto">打开工作流编辑器 →</a>
+      </div>
+      <div id="wf-body"></div>
+    </section>
+
+    <!-- 数据管理 -->
+    <section class="view" id="view-data">
+      <h2>数据管理</h2>
+      <p class="sub">数据资产与加工层节点（来源于节点表，按层过滤的真实数据）</p>
+      <div class="panel">
+        <h3>数据资产</h3>
+        <table><thead><tr><th>名称</th><th>层级</th><th>状态</th><th>最近活动</th><th>详情</th></tr></thead>
+        <tbody id="data-tbody"></tbody></table>
+      </div>
+      <div class="panel">
+        <h3>数据清洗口径</h3>
+        <div id="data-rules"></div>
+      </div>
+      <div class="panel">
+        <h3>报警明细 · 每日报警 Excel 直读</h3>
+        <p class="sub" id="alarm-status">正在读取入库状态…</p>
+        <div class="form-row">
+          <label>日期 <select id="alarm-day"></select></label>
+          <span id="alarm-day-info"></span>
+          <a id="alarm-download" class="ghost" href="#" download>下载当日 Excel 原表</a>
+        </div>
+        <table><thead><tr><th>时间</th><th>设备</th><th>代码</th><th>报警描述</th><th>班次</th><th>处理状态</th></tr></thead>
+        <tbody id="alarm-events-tbody"></tbody></table>
+      </div>
+      <div class="panel">
+        <h3>审计日志 · 谁改了什么</h3>
+        <p class="sub">用户/配置的增删改、上报接收、令牌发放与吊销都会留痕（字段级前后值）。</p>
+        <div id="audit-body"><p class="empty">正在读取…</p></div>
+      </div>
+    </section>
+
+    <!-- 任务管理 -->
+    <section class="view" id="view-tasks">
+      <h2>任务管理</h2>
+      <p class="sub">常驻服务、定时任务与一次性任务的运行状态</p>
+      <div class="panel">
+        <table><thead><tr><th>任务</th><th>周期</th><th>状态</th><th>最近运行</th><th>说明</th></tr></thead>
+        <tbody id="tasks-tbody"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 用户管理 -->
+    <section class="view" id="view-users">
+      <h2>用户管理</h2>
+      <p class="sub">人 + 机器人账号（可新增 / 编辑 / 删除，实时写入数据库）</p>
+      <div class="panel">
+        <h3>新增用户</h3>
+        <div class="form-row">
+          <input id="nu-name" placeholder="名称（如 Jarves）">
+          <input id="nu-role" placeholder="角色 / 职责">
+          <select id="nu-kind"><option value="human">真人</option><option value="bot">机器人</option></select>
+          <input id="nu-note" placeholder="备注">
+          <button id="nu-add">新增</button>
+        </div>
+        <div class="msg" id="users-msg"></div>
+      </div>
+      <div class="panel">
+        <table><thead><tr><th>ID</th><th>名称</th><th>角色</th><th>类型</th><th>备注</th><th>操作</th></tr></thead>
+        <tbody id="users-tbody"></tbody></table>
+      </div>
+    </section>
+
+    <!-- 系统配置 -->
+    <section class="view" id="view-settings">
+      <h2>系统配置</h2>
+      <p class="sub">平台级开关与口径（保存后写入数据库；注：本平台配置为记录层，与各外部系统的真实接线在部署期完成）</p>
+      <div class="panel">
+        <div id="settings-body"></div>
+        <div style="margin-top:14px"><button id="settings-save">保存配置</button></div>
+        <div class="msg" id="settings-msg"></div>
+      </div>
+      <div class="panel">
+        <h3>数据库备份</h3>
+        <p class="sub">服务器每天自动备份（sqlite 在线备份 + gzip，保留最近 14 份）。</p>
+        <div id="backup-body"><p class="empty">正在读取…</p></div>
+      </div>
+      <div class="panel">
+        <h3>上报令牌（每家一把，可单独吊销）</h3>
+        <p class="sub">各上报方（Jarves / TRAE / 服务器本地…）各用一把；吊销一把不影响其他家。主口令仍保留可用。</p>
+        <div class="form-row">
+          <input id="nt-name" placeholder="令牌名（如 trae）">
+          <button id="nt-add">发放新令牌</button>
+        </div>
+        <div class="msg" id="tokens-msg"></div>
+        <div id="tokens-body"></div>
+      </div>
+    </section>
+
+    <!-- 开发者后台 · 平台自身运维面 -->
+    <section class="view" id="view-dev">
+      <h2>开发者后台</h2>
+      <p class="sub">管平台本身：运行状态、日志、备份、接口与域名健康。配置编辑仍在「系统配置」页，这里只看状态与做运维动作（动作均二次确认并记审计）。</p>
+
+      <div class="panel">
+        <h3>运行状态总览</h3>
+        <div class="cards" id="dev-health"></div>
+        <h3 style="margin-top:16px">服务状态灯</h3>
+        <div id="dev-services"></div>
+        <h3 style="margin-top:16px">服务器生命体征</h3>
+        <div id="dev-vitals"></div>
+      </div>
+
+      <div class="panel">
+        <h3>日志中心</h3>
+        <div class="form-row">
+          <label>服务 <select id="dev-unit">
+            <option value="workbench-platform">总工作台平台</option>
+            <option value="n8n">n8n 工作流</option>
+            <option value="caddy">Caddy 网关</option>
+          </select></label>
+          <label>行数 <select id="dev-lines">
+            <option value="100">100</option>
+            <option value="200" selected>200</option>
+            <option value="500">500</option>
+          </select></label>
+          <button id="dev-log-refresh" class="ghost" type="button">刷新日志</button>
+          <span class="upd" id="dev-log-updated"></span>
+        </div>
+        <div class="form-row">
+          <span class="sub" style="margin:0">按时间调取：</span>
+          <button class="ghost dev-range" type="button" data-hours="1">最近 1h</button>
+          <button class="ghost dev-range" type="button" data-hours="6">最近 6h</button>
+          <button class="ghost dev-range" type="button" data-hours="24">最近 24h</button>
+          <button class="ghost dev-range" type="button" data-hours="48">最近 48h</button>
+          <label>起 <input type="datetime-local" id="dev-since"></label>
+          <label>止 <input type="datetime-local" id="dev-until"></label>
+          <button id="dev-log-query" class="ghost" type="button">按时间查询</button>
+          <span class="empty">日志仅保留 48 小时，更早的已自动清除。</span>
+        </div>
+        <pre id="dev-log" style="background:#f6f8fb;border:1px solid #e2e8f2;border-radius:8px;padding:10px 12px;font-size:12px;line-height:1.6;max-height:420px;overflow:auto;white-space:pre-wrap;word-break:break-all">正在读取…</pre>
+        <h3 style="margin-top:16px">数据流水 · 入库与上报</h3>
+        <div id="dev-flow"></div>
+        <div style="margin-top:10px"><button id="dev-ingest-refresh" class="ghost" type="button">立即刷新入库（扫一次日报目录）</button>
+        <span class="msg" id="dev-ingest-msg"></span></div>
+      </div>
+
+      <div class="panel">
+        <h3>数据与备份</h3>
+        <div id="dev-backup"></div>
+        <div style="margin-top:10px"><button id="dev-backup-run" type="button">立即备份一份</button>
+        <span class="msg" id="dev-backup-msg"></span></div>
+      </div>
+
+      <div class="panel">
+        <h3>接口与集成</h3>
+        <div id="dev-mcp"></div>
+        <h3 style="margin-top:16px">上报通道</h3>
+        <div id="dev-channels"></div>
+        <h3 style="margin-top:16px">上报令牌 <span class="h3note">发放/吊销在「系统配置」页操作</span></h3>
+        <div id="dev-tokens"></div>
+        <h3 style="margin-top:16px">域名与证书健康</h3>
+        <div id="dev-domains"></div>
+      </div>
+
+      <div class="panel">
+        <h3>变更时间线</h3>
+        <div id="dev-changes"></div>
+      </div>
+    </section>
+  </main>
+</div>
+<script src="app.js?v=20261028-10"></script>
+</body>
+</html>
